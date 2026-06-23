@@ -1,0 +1,156 @@
+pip install selenium
+pip install webdriver-manager
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.chrome.service import Service
+from webdriver_manager.chrome import ChromeDriverManager
+import pandas as pd
+import time
+import re
+# Setup Chrome
+options = webdriver.ChromeOptions()
+options.add_argument("--disable-blink-features=AutomationControlled")
+
+driver = webdriver.Chrome(
+    service=Service(ChromeDriverManager().install()),
+    options=options
+)
+
+# Category URLs
+categories = {
+    "Fresh Food":
+        "https://www.aldi.ie/products/fresh-food/k/1588161416978075",
+
+    "Bakery":
+        "https://www.aldi.ie/products/bakery/k/1588161416978074",
+
+    "Drinks":
+        "https://www.aldi.ie/products/drinks/k/1588161416978079",
+
+    "Higher Protein":
+        "https://www.aldi.ie/products/higher-protein-food-drink/k/1588161424510128",
+
+    "Alcohol":
+        "https://www.aldi.ie/products/alcohol/k/1588161416978080"
+}
+
+all_products = []
+
+for category_name, url in categories.items():
+
+    print(f"Scraping: {category_name}")
+
+    driver.get(url)
+    time.sleep(5)
+
+    # Scroll once to load lazy content
+    driver.execute_script(
+        "window.scrollTo(0, document.body.scrollHeight);"
+    )
+    time.sleep(3)
+
+    # Find product cards
+    products = driver.find_elements(
+        By.CSS_SELECTOR,
+        "div.product-tile"
+    )
+
+    print(f"Found {len(products)} products")
+
+    for product in products:
+
+        try:
+            text = product.text
+        except:
+            continue
+
+        lines = text.split("\n")
+
+        # Default values
+        product_name = None
+        brand = None
+        price = None
+        size = None
+
+        # Remove empty lines
+        lines = [line.strip() for line in lines if line.strip()]
+
+        # Brand (first line)
+        brand = lines[0] if len(lines) > 0 else None
+
+        # Product name
+        if len(lines) > 1:
+            product_name = f"{brand} {lines[1]}"
+        else:
+            product_name = brand
+
+        # Find price using regex
+        price_match = re.search(
+            r'€?\d+\.\d{2}',
+            text
+        )
+
+        if price_match:
+            price = price_match.group()
+
+        # Find size/weight
+        size_match = re.search(
+            r'(\d+\s?(g|kg|ml|l|L|pack|pk))',
+            text,
+            re.IGNORECASE
+        )
+
+        if size_match:
+            size = size_match.group()
+
+        all_products.append({
+            "product_name": product_name,
+            "category": category_name,
+            "brand": brand,
+            "price": price,
+            "weight_size": size
+        })
+
+# Create DataFrame
+df = pd.DataFrame(all_products)
+
+# Remove duplicates
+df.drop_duplicates(inplace=True)
+
+print(df.head())
+
+# Save CSV
+path = (
+    "C:/Users/Aditya Bhilare/Desktop/"
+    "Aldi Grocery Visualization Project/"
+    "aldi_products3_final.csv"
+)
+
+df.to_csv(path, index=False)
+
+print("CSV saved successfully!")
+
+driver.quit()
+
+import pandas as pd
+import re
+
+# Load data
+df = pd.read_csv(
+    r"C:\Users\Aditya Bhilare\Desktop\Aldi Grocery Visualization Project\aldi_products3_final.csv"
+)
+
+# Convert price to numeric
+df["price_numeric"] = (
+    df["price"]
+    .astype(str)
+    .str.replace("€", "", regex=False)
+    .str.strip()
+    .astype(float)
+)
+
+# Save cleaned file
+df.to_csv(
+    r"C:\Users\Aditya Bhilare\Desktop\Aldi Grocery Visualization Project\aldi_tableau_ready.csv",
+    index=False
+)
